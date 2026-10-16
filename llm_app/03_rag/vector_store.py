@@ -1,4 +1,6 @@
 import os
+os.environ["GRPC_VERBOSITY"] = "ERROR"          # 静默 gRPC fork 日志
+os.environ["TOKENIZERS_PARALLELISM"] = "false"  # 避免 tokenizers fork 引发 gRPC fork 告警
 from pymilvus import MilvusClient
 from sentence_transformers import SentenceTransformer
 from embedding import recursive_chunking

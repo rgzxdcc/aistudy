@@ -40,6 +40,7 @@
 5. 学习稀疏向量、稠密向量概念，实现关键词检索+向量检索+RRF->混合检索整个流程。详见：hybrid_search.py
 6. 学习查询翻译、查询路由、重排等优化模块，实现重排检索，并对比混合检索文本块排序，感受重排的优化作用。详见：rerank.py
 7. 初步构建垂直领域企业级RAG知识库系统，完成语料库组建、文档集文本分块、创建向量数据库、稀疏索引库，完成数据入库落盘。详见：ingest.py
+8. 继续构建垂直领域企业级RAG知识库系统，构建 AdvancedRAGPipeline，实现 rewrite_query、hybrid_search、rerank、generate_with_citations 的全流程。详见：ingest.py
 
 
 ### 3. 安装教程
