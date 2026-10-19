@@ -41,6 +41,7 @@
 6. 学习查询翻译、查询路由、重排等优化模块，实现重排检索，并对比混合检索文本块排序，感受重排的优化作用。详见：rerank.py
 7. 初步构建垂直领域企业级RAG知识库系统，完成语料库组建、文档集文本分块、创建向量数据库、稀疏索引库，完成数据入库落盘。详见：ingest.py
 8. 继续构建垂直领域企业级RAG知识库系统，构建 AdvancedRAGPipeline，实现 rewrite_query、hybrid_search、rerank、generate_with_citations 的全流程。详见：ingest.py
+9. 对已经入库的 57 篇文档、1065 个 Chunk 垂直知识库，精心构造 10 个真实、多梯度的技术业务用例，进行自动化批量端到端实测。分析召回失败、排序靠后、参数丢失等异常 Bad Case，做针对性调优。详见：eval_test.py
 
 
 ### 3. 安装教程
