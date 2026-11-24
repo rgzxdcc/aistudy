@@ -32,14 +32,24 @@ class SparseIndexManager:
         if getattr(self, "_initialized", False):
             return
         self._initialized = True
+        self.data_dir = data_dir
         with open(os.path.join(data_dir, "bm25_model.pkl"), "rb") as f:
             self.bm25 = pickle.load(f)
         with open(os.path.join(data_dir, "chunks_metadata.json"), "r", encoding="utf-8") as f:
             self.chunks = json.load(f)
 
+    def reload(self) -> None:
+        """热更新：整体替换 BM25 与 chunks, 二者必须同源同序（search 靠下标对齐）"""
+        with open(os.path.join(self.data_dir, "bm25_model.pkl"), "rb") as f:
+            new_bm25 = pickle.load(f)
+        with open(os.path.join(self.data_dir, "chunks_metadata.json"), "r") as f:
+            new_chunks = json.load(f)
+        self.bm25, self.chunks = new_bm25, new_chunks
+
     def search(self, query:str, top_k=10):
+        bm25, chunks = self.bm25, self.chunks
         tokens = tokenize_en(query)
-        scores = self.bm25.get_scores(tokens)
+        scores = bm25.get_scores(tokens)
 
         # 挑选top_k
         top_indices = sorted(range(len(scores)), key=lambda i:scores[i], reverse=True)[:top_k]
@@ -49,10 +59,10 @@ class SparseIndexManager:
         for idx in top_indices:
             if scores[idx] > 0:
                 results.append({
-                    "id":self.chunks[idx]["chunk_id"],
+                    "id":chunks[idx]["chunk_id"],
                     "score":scores[idx],
-                    "text":self.chunks[idx]["content"],
-                    "metadata":self.chunks[idx]
+                    "text":chunks[idx]["content"],
+                    "metadata":chunks[idx]
                 })
         return results
         

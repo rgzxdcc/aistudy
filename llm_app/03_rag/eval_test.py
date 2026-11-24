@@ -6,7 +6,7 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"        # 禁用 transformers 联网检�
 import re
 import time
 from typing import Any
-from advanved_rag_pipeline import AdvancedRAGPipeline, SparseIndexManager, DB_FILENAME
+from advanced_rag_pipeline import AdvancedRAGPipeline, SparseIndexManager, DB_FILENAME
 from pymilvus import MilvusClient
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from dotenv import load_dotenv
