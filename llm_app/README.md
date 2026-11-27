@@ -42,7 +42,8 @@
 7. 初步构建垂直领域企业级RAG知识库系统，完成语料库组建、文档集文本分块、创建向量数据库、稀疏索引库，完成数据入库落盘。详见：ingest.py
 8. 继续构建垂直领域企业级RAG知识库系统，构建 AdvancedRAGPipeline，实现 rewrite_query、hybrid_search、rerank、generate_with_citations 的全流程。详见：ingest.py
 9. 对已经入库的 57 篇文档、1065 个 Chunk 垂直知识库，精心构造 10 个真实、多梯度的技术业务用例，进行自动化批量端到端实测。分析召回失败、排序靠后、参数丢失等异常 Bad Case，做针对性调优。详见：eval_test.py
-10. 构建面向 Milvus 运维/开发场景的垂直领域线上问答服务：上传文档 → 切块入库 →混合检索 → 带出处引用的流式回答。提供问答、更新资料库、压测健康状态功能。基于 57 篇官方文档，1065 个语义块。详见：server.py
+10. 构建面向 Milvus 运维/开发场景的垂直领域线上问答服务：上传文档 → 切块入库 →混合检索 → 带出处引用的流式回答。提供问答、更新资料库、压测健康状态功能。纯手写实现查询重写、BM25+稠密双路召回、RRF 融合、Cross-Encoder 两阶段重排与引用溯源溯源， 配套 FastAPI 流式接口（SSE）、增量入库与全局异常治理。详见：server.py
+11. 构建 12 组黄金评测集，用 Ragas 四指标做三组消融对比：相较朴素向量检索， Context Precision +46.8%、Context Recall +52.2%、Faithfulness +26.2%、Answer Relevancy +62.2%。通过对照实验定位到「中文查询 × 英文单语嵌入」造成的向量中心效应，以查询侧改写（Query Translation）零索引成本解决，召回命中率 6/9 → 8/9。详见：eval_ragas.py
 
 
 ### 3. 安装教程

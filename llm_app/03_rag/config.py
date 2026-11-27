@@ -1,5 +1,9 @@
 """统一配置入口：可调参全部集中，默认值保证「无 .env 也能启动」"""
 import os
+os.environ.setdefault("GRPC_VERBOSITY", "ERROR")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 from pathlib import Path
 from dotenv import load_dotenv
 

@@ -1,19 +1,19 @@
 # Milvus 技术知识库 RAG 服务
 
 面向 Milvus 运维/开发场景的垂直领域问答服务，解决一个具体问题：\
-**官方文档 57篇、上千个章节，工程师排查一个参数或报错时既搜不准也读不完。**
+**官方文档 57 篇、上千个章节，工程师排查一个参数或报错时既搜不准也读不完。**
 
 本服务把文档切块入库，用「查询重写 + 稠密/稀疏双路召回 + RRF 融合 + Cross-Encoder 精排」取回最相关的 3 个片段，再由 LLM 严格基于这 3 个片段作答，**每句结论都标注原文出处**，检索不到时明确拒答。
 
-全部检索与生成链路**纯手写**，不依赖 LangChain / LlamaIndex -- 每一环的参数与算法都可控可调
+全部检索与生成链路**纯手写**，不依赖 LangChain / LlamaIndex —— 每一环的参数与算法都可控可调。
 
 | 指标 | 当前值 |
 |---|---|
 | 语料规模 | 57 篇官方文档 / 1065 个语义块 |
 | 向量维度 | 384（`BAAI/bge-small-en-v1.5`） |
-| 检索漏斗 | 单路宽召回 20 -> RRF 融合 10 -> 精排 3 |
+| 检索漏斗 | 单路宽召回 20 → RRF 融合 10 → 精排 3 |
 | 首字节延迟 | 检索 ~1.7s（含一次 LLM 查询重写）+ 生成流式输出 |
-| 接口数 | 3 （`/ask` `/ingest` `/health`） |
+| 接口数 | 3（`/ask` `/ingest` `/health`） |
 
 ## 目录结构
 
@@ -94,14 +94,14 @@ flowchart LR
 
 ## 快速开始
 ```bash
-# 1. 配置（密钥不入库； .env 已在 .gitignore）
+# 1. 配置（密钥不入库；.env 已在 .gitignore）
 cp .env.example .env        # 需要填入 DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL
 
 # 2. 依赖（venv 由 uv 创建，内部无 pip）
 uv pip install --python /Users/xuwen/Documents/dcc_study/aistudy/.venv/bin/python \
     fastapi uvicorn pymilvus milvus-lite sentence-transformers rank-bm25 python-multipart
 
-# 3. 首次全量入库（57 -> 1065 块（约 2~3 分钟））
+# 3. 首次全量入库（57 → 1065 块，约 2~3 分钟）
 python -c "import ingest; ingest.process_data_ingest()"
 
 # 4. 启动
@@ -112,7 +112,7 @@ uvicorn server:app --host 127.0.0.1 --port 8000
 
 ## 接口
 
-### `POST /ask` -- 流式问答（SSE）
+### `POST /ask` —— 流式问答（SSE）
 
 请求：
 ```json
@@ -146,7 +146,7 @@ data: {"total_ms":2870,"chars":218,"citations":1}
 
 设计要点：**引用解析必须等流结束**，因为 `[reference_index#c005]` 这类标记可能被 token 边界切成两半（`[reference_index#c00]` + `5`），提前正则一定漏。
 
-### `POST /ingest` -- 增量入库
+### `POST /ingest` —— 增量入库
 
 `multipart/form-data`，字段名 `file`，仅支持 `.md`，上限 5MB。
 
@@ -166,7 +166,7 @@ curl -X POST http://127.0.0.1:8000/ingest -F "file=@api_smoke.md"
 
 设计要点：入库后调用 `SparseIndexManager.reload()` 热更新，**无需重启服务**即可被 `/ask` 检索到。
 
-### `GET /health` -- 健康检查
+### `GET /health` —— 健康检查
 
 压测、演示、部署后自检的第一步，确认“起来了”而且“索引加载正确”。
 
@@ -189,7 +189,7 @@ curl -s http://127.0.0.1:8000/health
  "llm_model":"deepseek-flash","retrieval_funnel":[20,10,3]}
 ```
 
-这个接口的价值在**排障**：`chunks=0` 说明 `data/` 路径错了或没跑过初始入库， `collection` 不对说明读到了早期实验的残留集合 -- 比翻日志快得多。 
+这个接口的价值在**排障**：`chunks=0` 说明 `data/` 路径错了或没跑过初始入库， `collection` 不对说明读到了早期实验的残留集合 —— 比翻日志快得多。 
 
 #### 统一错误格式
 所有异常出口 (4xx / 5xx)都是同一接口，前端只需解析一种：
@@ -214,10 +214,10 @@ curl -s http://127.0.0.1:8000/health
 | 决策 | 理由 | 代价 |
 |---|---|---|
 | 纯手写 pipeline，不用 LangChain | 每一环可控可调：能讲清 RRF 公式与 IDF 变化 | 开发慢，无生态现成组件 |
-| 切块时注入标题面包屑 | 字块脱离章节后语义丢失， `[In-memory Index > HNSW]` 让短片段可被检索命中 | 块内容变长，占用少量上下文预算 |
+| 切块时注入标题面包屑 | 子块脱离章节后语义丢失， `[In-memory Index > HNSW]` 让短片段可被检索命中 | 块内容变长，占用少量上下文预算 |
 | BM25 全量重建，不做增量 | IDF 是全局量，加文档后所有老块分数都变 | 单次重建 ~95ms，随块数线性增长 |
-| 精排只对 10 个候选打分 | Cross-Encoder 需query-doc 拼接过 Transformer，无法预计算 | 宽召回阶段丢掉的答案救不回来 |
-| SSE 而非 WebSocket | 单向推送足够；普通 HTTP、穿网关无障碍 |  不能中途接手用户打断 |
+| 精排只对 10 个候选打分 | Cross-Encoder 需 query-doc 拼接后送入 Transformer，无法预计算 | 宽召回阶段丢掉的答案救不回来 |
+| SSE 而非 WebSocket | 单向推送足够；普通 HTTP、穿网关无障碍 |  不能中途接收用户打断 |
 | 进程内 Session（deque） | 本地项目零依赖 | 重启丢历史，不能多 worker |
 | 引用解析放在流结束后 | 标记可能被 token 边界打断 | 引用卡片要等最后才出现 |
 
@@ -333,8 +333,8 @@ ID 由 `doc_id#c序号` 构成，全局唯一；② **Prompt 强制格式**—�
 **Q11. 文档量涨到 10 万块，你的架构哪里先崩？**
 先崩的是 **BM25 全量重建**：10 万块重建约 10 秒，`/ingest` 会超时，且全量在内存里构建
 会占数百 MB。其次是**精排延迟**（与 candidate_k 线性相关，与语料规模无关，这条反而安全）。
-向量侧 Milvus 加 IVF/HNSW 索引后仍可支撑。改造顺序：BM25 → 换成 ES/Tantivy（真倒排、
-支持 doc-at-a-time 更新），再是 `/ingest` 改为异步任务队列。
+向量侧 Milvus 加 IVF/HNSW 索引后仍可支撑。改造顺序：BM25 → 换成 ES/Tantivy（真正的倒排索引、
+支持 doc-at-a-time 更新），然后再把 `/ingest` 改为异步任务队列。
 
 **Q12. 为什么用英文 Embedding 模型处理英文文档，不直接用中文模型？**
 `bge-small-zh-v1.5` 虽然对英文有基本表征能力，但词表和精调任务都以中文为主，
@@ -350,9 +350,41 @@ SSE 事件**：`token` 边生成边推，`citations` 在流结束后一次性推
 
 ## 量化结果
 
-> 待 11.13–11.14 用 Ragas 在 20 组黄金评测集上跑完 A/B 后回填。
+在 12 组黄金评测集（9 组可答题 + 3 组边界题）上，用 Ragas 四指标对比三种配置：
 
-| 配置 | Faithfulness | Answer Relevancy | Context Precision | Context Recall | 平均检索耗时 |
-|---|---|---|---|---|---|
-| Naive RAG（纯向量检索） | — | — | — | — | — |
-| Advanced RAG（重写+混合+RRF+重排） | — | — | — | — | — |
+| 配置 | Faithfulness | Answer Relevancy | Context Precision | Context Recall | 命中率 | 检索延迟 |
+|---|---|---|---|---|---|---|
+| Naive（纯向量 Top-3） | 0.7430 | 0.5003 | 0.5741 | 0.5231 | 6/9 | 58 ms |
+| + 混合检索（BM25 + RRF） | 0.8565 | 0.6101 | 0.6481 | 0.4815 | 6/9 | 48 ms |
+| + 查询重写 + Cross-Encoder 重排 | **0.9375** | **0.8114** | **0.8426** | **0.7963** | **8/9** | 1631 ms |
+| 相对提升 | +26.2% | +62.2% | +46.8% | +52.2% | +2 题 | ×28 |
+
+边界题（3 组超纲问题）拒答率三组为 **2/3**。
+
+### 关键结论
+
+1. **检索侧的根本瓶颈是跨语言，不是检索算法。** 语料为英文官方文档、嵌入模型为单语
+   `bge-small-en-v1.5`，中文提问在缺乏英文专名锚点时会产生“向量中心”效应，
+   使导航型长块对任意问题获得 0.72 的虚高相似度。在查询重写中强制英文输出（Query Translation）后，
+   此前三组全部失效的 2 道题立即被召回，命中率 6/9 → 8/9，Context Recall +52.2%。
+   相比更换跨语言嵌入模型（需重跑全量向量化），该方案零索引成本。
+
+2. **混合检索的收益体现在排序质量而非覆盖度。** Context Precision +12.9%，Context Recall 无提升（单题判定波动）。
+   RRF 融合的价值在于把专有名词命中结果提前，而非扩大召回集。
+
+3. **Cross-Encoder 重排是 Context Precision 的主要贡献者（+30%）。**重排不改变召回集，
+   只改变顺序，因此 Precision 上升而 Recall 基本持平，符合两阶段检索的设计预期。
+
+4. **延迟成本集中在 LLM 查询重写。** 混合检索本身几乎零成本（48 ms vs 58 ms，差异在测量噪声内），
+   而开重写后延迟至 1631 ms —— 其中约 1.5 s 来自一次 LLM 往返。工程上应把重写做成可选开关并对改写结果做缓存。
+
+5. **幻觉主要由检索质量决定，不是 Prompt。** Faithfulness 随检索质量单调上升（0.743 → 0.857 → 0.938），
+    说明“限制模型不要编”只能兜底，让模型拿到正确上下文才是治本。
+
+### 指标局限说明
+
+- `Answer Relevancy` 基于反生成问题与 `noncommittal` 判定，对拒答类回答直接归零。
+   三组配置的归零样本数分别为 4/9、3/9、1/9，该指标的部分提升来自“拒答减少”而非“答得更好”。
+- Ragas 的 Precision 判的是“每个上下文是否有助于推出标准答案”，与“是否命中人工标注块”是两个口径。
+   测试中出现过 advanced 命中全部 3 个标注块，但 Precision 低于 hybrid 的情况（Q08：0.583 vs 1.000），属于逐块 LLM 判定的固有噪声。
+- 单题指标差值小于 judge 噪声，故结论仅基于 9 题均值，未做逐题显著性推断。

@@ -128,12 +128,20 @@ class AdvancedRAGPipeline:
         }
     
     def rewrite_query(self, query):
-        prompt = f""" 提示词重写格式如下 
+        prompt = f""" 你是检索查询改写器。请把下面的问题改写成 **3 条英文检索查询**，
+        用于检索英文技术文档（Milvus 官方文档）。
+
+        要求：
+        1. 必须用英文输出，不要保留中文；
+        2. 三条从不同角度切入（术语直译 / 同义表述 / 拆解子问题）；
+        3. 保留原文中的专有名词原样（如 HNSW、efConstruction、etcd）；
+        4. 严格输出 3 行，不要编号，不要解释。
+
         【输入】：
         {query}
         
-        【输出】：
-        严格输出3行不同角度但语义一致的查询语句"""
+        【输出】："""
+        
         response = self.llm.chat.completions.create(
             model="deepseek-flash",
             messages=[
@@ -152,7 +160,7 @@ class AdvancedRAGPipeline:
             # 剥离 LLM 可能添加的行首编号，如 "1. "、"2、"
             line = re.sub(r"^\d+[.、)）]\s*", "", line)
             queries.append(line)
-        return queries
+        return queries[:3]          # ← 强制截断到 3 条，避免 queries过多
 
     def dense_search(self, queries, top_k):
         emb_queries = self.emb.encode(queries).tolist()
@@ -228,7 +236,7 @@ class AdvancedRAGPipeline:
 
         # 组织最终查询内容：① 限定角色与语气 ② 注入结构化的检索上下文 ③ 明确引用规则 ④ 严禁自由发挥或推测，防幻觉
         q_context = f"""基于以下参考资料回答问题。如果提供的上下文中未包含答案所需的信息，请明确回答‘知识库中未找到相关信息’，严禁自由发挥或推测。
-        在回答的每一个关键陈述或结论句末，必须标注所参考的文档ID，如 ...需调大 efConstruction 参数... from [reference_index#c005]
+        在回答的每一个关键陈述或结论句末，必须标注所参考的文档ID，格式为在句号前加 [chunk_id]，例如：需调大 efConstruction 参数 [reference_index#c005]
 
         【参考资料】：
         {context}
@@ -245,7 +253,8 @@ class AdvancedRAGPipeline:
                 {"role": "system", "content":"你是一个专业、严谨的 Milvus 技术架构专家"},
                 {"role": "user", "content":q_context},
             ],
-            extra_body={"thinking":{"type":"disabled"}}
+            extra_body={"thinking":{"type":"disabled"}},
+            max_tokens = 800,
         )
         
         return response.choices[0].message.content

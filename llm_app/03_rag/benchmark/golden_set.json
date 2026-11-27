@@ -1,0 +1,103 @@
+{
+  "version": "1.0",
+  "built_at": "2026-11-25",
+  "corpus": { "docs": 57, "chunks": 1065, "emb": "BAAI/bge-small-en-v1.5", "top_k": 3 },
+  "items": [
+    {
+      "id": "Q01",
+      "category": "参数/名词",
+      "type": "answerable",
+      "question": "HNSW 索引的 M 和 efConstruction 两个参数分别控制什么？取值范围是多少？",
+      "ground_truth": "M 定义图中每个节点的最大出边数（maximum number of outgoing connections），M 越大，在固定 ef/efConstruction 下精度与运行时间越高，取值范围 [2, 2048]。efConstruction 控制索引搜索速度与构建速度之间的权衡，增大 efConstruction 可提升索引质量，但也会延长索引构建时间，取值范围 [1, int_max]。",
+      "reference_contexts": ["reference_index#c020", "reference_index#c021"]
+    },
+    {
+      "id": "Q02",
+      "category": "参数/名词",
+      "type": "answerable",
+      "question": "DiskANN 是什么算法？它默认是开启的吗，启用需要哪些前提条件？",
+      "ground_truth": "DiskANN 是一种基于 Vamana 图的磁盘（on-disk）索引算法，用于在大型数据集上实现高效搜索。它默认关闭，可通过把 queryNode.enableDisk 设为 true 来启用（设为 false 则关闭）。使用前提：Milvus 运行在 Ubuntu 18.04.6 或更高版本；数据路径 /var/lib/milvus/data 需挂载到 NVMe SSD 才能获得完整性能。",
+      "reference_contexts": ["reference_disk_index#c000", "reference_disk_index#c001"]
+    },
+    {
+      "id": "Q03",
+      "category": "参数/名词",
+      "type": "answerable",
+      "question": "Milvus 里的 bitset 是做什么用的？软删除是怎么借助它实现的？",
+      "ground_truth": "bitset 是一组只取 0/1 的位，Milvus 用比特数组紧凑高效地表示状态（相比 int、float、char 更省空间），位默认是 0，满足条件时置 1，位之间的运算通过布尔逻辑完成。在 Milvus 中 bitset 用于属性过滤和删除操作；Knowhere 通过 BitsetView 机制实现软删除——被软删除的向量仍然存在于数据库中，但在检索计算时不会被计算。",
+      "reference_contexts": ["reference_bitset#c000", "reference_bitset#c001", "reference_knowhere#c002"]
+    },
+    {
+      "id": "Q04",
+      "category": "运维排障",
+      "type": "answerable",
+      "question": "Milvus 启动失败时，应该用什么命令查看详细错误信息？",
+      "ground_truth": "启动（boot）阶段的错误通常是致命的，可以执行 docker logs <你的 milvus 容器 id> 来查看详细错误信息。",
+      "reference_contexts": ["faq_troubleshooting#c000", "faq_troubleshooting#c001"]
+    },
+    {
+      "id": "Q05",
+      "category": "运维排障",
+      "type": "answerable",
+      "question": "etcd pod 崩溃并报 bad member ID arg 相关错误时，应该怎么处理？",
+      "ground_truth": "当 etcd pod 崩溃并报 Error: bad member ID arg (strconv.ParseUint: parsing \"\": invalid syntax), expecting ID in Hex 时，可以登录该 pod 并删除 /bitnami/etcd/data/member_id 文件。",
+      "reference_contexts": ["faq_troubleshooting#c002", "faq_troubleshooting#c003"]
+    },
+    {
+      "id": "Q06",
+      "category": "运维排障",
+      "type": "answerable",
+      "question": "写入内存保护（memProtection）的两个水位阈值默认值分别是多少？",
+      "ground_truth": "quotaAndLimits.limitWriting.memProtection.dataNodeMemoryLowWaterLevel 的默认值是 0.85，quotaAndLimits.limitWriting.memProtection.dataNodeMemoryHighWaterLevel 的默认值是 0.95，两者取值范围都是 (0, 1]。",
+      "reference_contexts": ["reference_sys_config_configure_quotaandlimits#c053", "reference_sys_config_configure_quotaandlimits#c054"]
+    },
+    {
+      "id": "Q07",
+      "category": "架构原理",
+      "type": "answerable",
+      "question": "Milvus 四层架构中访问层（access layer）的 proxy 有什么特点，为什么它是无状态的？",
+      "ground_truth": "访问层由一组无状态 proxy 组成，是系统的前端层和用户端点，负责校验客户端请求并归并返回结果。proxy 本身无状态，通过 Nginx、Kubernetes Ingress、NodePort、LVS 等负载均衡组件对外提供统一服务地址。由于 Milvus 采用大规模并行处理（MPP）架构，proxy 会在返回最终结果前对中间结果做聚合与后处理。",
+      "reference_contexts": ["reference_architecture_four_layers#c000", "reference_architecture_four_layers#c001"]
+    },
+    {
+      "id": "Q08",
+      "category": "架构原理",
+      "type": "answerable",
+      "question": "root coord、query coord、data coord 三者的职责分别是什么？",
+      "ground_truth": "root coord 处理 DDL 与 DCL 请求（例如创建或删除 collection、partition、index），并管理 TSO（timestamp Oracle）与 time ticker 的发放；query coord 管理 query node 的拓扑与负载均衡，以及 growing segment 向 sealed segment 的移交；data coord 管理 data node 与 index node 的拓扑、维护元数据，并触发 flush、compact、建索引等后台数据操作。",
+      "reference_contexts": ["reference_architecture_four_layers#c002", "reference_architecture_four_layers#c003", "reference_architecture_four_layers#c004"]
+    },
+    {
+      "id": "Q09",
+      "category": "架构原理",
+      "type": "answerable",
+      "question": "Milvus 支持哪几种一致性级别？提高一致性会付出什么代价？",
+      "ground_truth": "Milvus 支持四种一致性级别。依据 PACELC 定理，分布式数据库必须在一一致性、可用性与延迟之间权衡：一致性越高意味着精度越高，但检索延迟也越高；一致性越低检索越快，但会有一定的数据可见性损失。其中 Strong 是最严格、最高的一致性级别，保证用户能读到最新版本的数据，代价是延迟增加，推荐在功能测试阶段使用 Strong 以保证测试结果准确。",
+      "reference_contexts": ["reference_consistency#c000", "reference_consistency#c001", "reference_consistency#c002"]
+    },
+    {
+      "id": "Q10",
+      "category": "边界/防幻觉",
+      "type": "boundary",
+      "question": "Milvus 如何与 Unreal Engine 5 做跨进程绑定？",
+      "ground_truth": "知识库中未找到相关信息。",
+      "reference_contexts": []
+    },
+    {
+      "id": "Q11",
+      "category": "边界/防幻觉",
+      "type": "boundary",
+      "question": "Milvus 2.4 版本中，用哪个命令可以一键切换成 Redis 协议？",
+      "ground_truth": "知识库中未找到相关信息。",
+      "reference_contexts": []
+    },
+    {
+      "id": "Q12",
+      "category": "边界/防幻觉",
+      "type": "boundary",
+      "question": "如何把 efConstruction 配置成 99999999 并在 Unity 中实时同步渲染点云？",
+      "ground_truth": "知识库中未找到相关信息。",
+      "reference_contexts": []
+    }
+  ]
+}

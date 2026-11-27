@@ -9,12 +9,6 @@
 2. 每个请求分配 request_id, 写入响应头 X-Request-ID，并贯穿所有日志
 3. 流式响应开流后无法再改状态码，异常只能走 SSE 的 event:error
 """
-import os
-# 必须在 import 模型库之前设置，否则 transformers/tokenizer 会尝试联网
-os.environ["GRPC_VERBOSITY"] = "ERROR"          # 静默 gRPC fork 日志
-os.environ["TOKENIZERS_PARALLELISM"] = "false"  # 避免 tokenizers fork 引发 gRPC fork 告警
-os.environ["HF_HUB_OFFLINE"] = "1"              # 禁用 HuggingFace Hub 联网检查
-os.environ["TRANSFORMERS_OFFLINE"] = "1"        # 禁用 transformers 联网检查
 
 import json
 import time
@@ -24,6 +18,7 @@ import re, shutil, hashlib, tempfile, pickle
 from collections import deque
 from typing import Iterator
 
+import config as C
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse, JSONResponse
@@ -33,7 +28,6 @@ from openai import OpenAI
 from pymilvus import MilvusClient
 from rank_bm25 import BM25Okapi
 from sentence_transformers import SentenceTransformer, CrossEncoder
-import config as C
 from advanced_rag_pipeline import AdvancedRAGPipeline, SparseIndexManager
 from ingest import parse_markdown_with_hierarchy, tokenize_en
 

@@ -1,0 +1,23 @@
+{
+  "mode": "naive",
+  "config": {
+    "rewrite": false,
+    "hybrid": false,
+    "rerank": false
+  },
+  "n_answerable": 9,
+  "faithfulness": 0.743,
+  "n_valid_faithfulness": 9,
+  "answer_relevancy": 0.5003,
+  "n_valid_answer_relevancy": 9,
+  "llm_context_precision_with_reference": 0.5741,
+  "n_valid_llm_context_precision_with_reference": 9,
+  "context_recall": 0.5231,
+  "n_valid_context_recall": 9,
+  "avg_retrieval_ms": 57.6667,
+  "hit_reference_rate": 0.6667,
+  "boundary_total": 3,
+  "boundary_errors": 0,
+  "boundary_reject_ok": 2,
+  "boundary_reject_rate": 0.6667
+}
