@@ -45,6 +45,10 @@
 10. 构建面向 Milvus 运维/开发场景的垂直领域线上问答服务：上传文档 → 切块入库 →混合检索 → 带出处引用的流式回答。提供问答、更新资料库、压测健康状态功能。纯手写实现查询重写、BM25+稠密双路召回、RRF 融合、Cross-Encoder 两阶段重排与引用溯源溯源， 配套 FastAPI 流式接口（SSE）、增量入库与全局异常治理。详见：server.py
 11. 构建 12 组黄金评测集，用 Ragas 四指标做三组消融对比：相较朴素向量检索， Context Precision +46.8%、Context Recall +52.2%、Faithfulness +26.2%、Answer Relevancy +62.2%。通过对照实验定位到「中文查询 × 英文单语嵌入」造成的向量中心效应，以查询侧改写（Query Translation）零索引成本解决，召回命中率 6/9 → 8/9。详见：eval_ragas.py
 
+### 2.4 Agent：04_agent
+1. 工程位于 llm_app/04_agent 目录下
+2. 理解 agent 的作用以及执行流程，了解 llm、框架分别在 agent 中的作用
+3. 完成手搓框架的函数调用（Function calling），实现两次往返。实现三个工具函数。详见：tools.py、function_calling_raw.py
 
 ### 3. 安装教程
 
