@@ -49,6 +49,8 @@
 1. 工程位于 llm_app/04_agent 目录下
 2. 理解 agent 的作用以及执行流程，了解 llm、框架分别在 agent 中的作用
 3. 完成手搓框架的函数调用（Function calling），实现两次往返。实现三个工具函数。详见：tools.py、function_calling_raw.py
+4. 学习 LangGraph 图式结构，理解 StateGraph + ReAct 闭环。详见 graph_react.py
+5. 完成 LangGraph 高级控制流：反思式自我纠错 + 动态条件路由，实现模型自主纠偏以及对问题的分类路由。详见 graph_advanced.py
 
 ### 3. 安装教程
 
