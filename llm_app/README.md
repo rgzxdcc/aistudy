@@ -51,6 +51,7 @@
 3. 完成手搓框架的函数调用（Function calling），实现两次往返。实现三个工具函数。详见：tools.py、function_calling_raw.py
 4. 学习 LangGraph 图式结构，理解 StateGraph + ReAct 闭环。详见 graph_react.py
 5. 完成 LangGraph 高级控制流：反思式自我纠错 + 动态条件路由，实现模型自主纠偏以及对问题的分类路由。详见 graph_advanced.py
+6. 将工具封装为 MCP 服务，通过服务器-客户端形式进行调用，使得工具独立于 agent 框架，提高扩展性，方便集成。详见 mcp_server.py、graph_mcp.py
 
 ### 3. 安装教程
 
