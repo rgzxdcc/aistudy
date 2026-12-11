@@ -27,3 +27,14 @@ class OpsState(TypedDict):
 
     # 从报告里解析出的「待人工确认」危险操作
     confirm_items: list[str]
+
+    # HITL: confirm 节点的人工裁决（无 reducer -> 覆盖）
+    #   True = 批准，dangerous tool_call 交给 tools 真正执行
+    #   False = 拒绝，回填 ToolMessage 说明未执行，直接进 report
+    approved: bool
+
+    # 上下文压缩：已被压缩掉的旧消息留下的滚动摘要（无 reducer -> 覆盖）
+    summary: str
+
+    # 已压缩的消息条数（可观测性：证明压缩真的发生过）
+    compacted: int

@@ -7,20 +7,32 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Callable, Literal
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langgraph.types import interrupt
+
+from tools import DANGEROUS_CMD     # 与能力层共用同一份危险模式表（单一来源）
 
 from .state import OpsState
 
 MAX_REFLECT = 2
+
+# ---------------- 上下文压缩参数 ----------------
+SUMMARY_TRIGGER_TOKENS = 6000    # 估算 tiken 超过就压缩（可用 P2_SUMMARY_TRIGGER 覆盖，便于演示）
+SUMMARY_KEEP_RECENT = 8         # 最近 N 条消息原样保留，不参与压缩
+SUMMARY_MAX_CHARS = 600         # 摘要正文上限（滚动摘要，不是越长越好）
+# 中文约 1.5~2 字符/token，英文约 4 字符/token, 取折中系数做粗估（不追求与真实分词器一致）
+CHARS_PER_TOKEN = 2.2
+
 # 只认「结果开头」的错误前缀，不做全文子串匹配。
 # 原因：search_runbook 的正常命中里常含"错误/报错"字样（比如讲 DataDirLockedError 的笔记），
 # 子串匹配会把正常结果误判为失败，进而白跑 reflect、甚至掩盖掉真正的答案。
 ERROR_PREFIXES = ("错误", '{"error"', "[MCP 调用失败]", "未找到", "Error:")
 
-# 危险操作关键字：命中即视为需人工确认（作为 LLM 自我申报之外的一道兜底）
-DANGEROUS = ("truncate", "rm ", "rmdir", "mv ", "kill", "restart", "systemctl", "chmod", "dd ")
+# 危险操作关键字统一取自能力层（tools.DANGEROUS_CMD），不再本地维护第二份
+DANGEROUS = DANGEROUS_CMD
 
 # ============================================================
 # 系统提示：把 SOP 文档注入上下文
@@ -50,9 +62,44 @@ def last_tool_error(state: OpsState) -> str | None:
 # ============================================================
 # agent: 读历史 -> 决定调工具还是直接答
 # ============================================================
+def _est_tokens(messages: list) ->list:
+    """粗估 token：只数 content，工具调用的参数也算进去"""
+    chars = 0
+    for m in messages:
+        chars += len(str(getattr(m, "content", "") or ""))
+        for tc in (getattr(m, "tool_calls", None) or []):
+            chars += len(str(tc.get("args", "")))
+    return int(chars / CHARS_PER_TOKEN)
+
+def _safe_cut(messages: list, keep_recent: int) -> int:
+    """算出可安全截断的右边界：msgs[1:cut] 会被压缩，msgs[cut:] 原样保留。
+    
+    关键约束：不能把 assitant 的 tool_calls 和它对应的 ToolMessage 拆散，
+    否则 LLM 会报 400（insufficient tool messages following tool_calls message）.
+    做法是从候选点向左回退，直到落在「新回合起点」上。
+    """
+    if len(messages) <= keep_recent + 1:
+        return 1
+    cut = len(messages) - keep_recent
+    while cut > 1:
+        if isinstance(messages[cut], ToolMessage):          # 落在 tool 响应上，左移
+            cut -= 1
+            continue
+        if getattr(messages[cut - 1], "tool_calls", None):  # 上一条是带调用的 AI， 左移
+            cut -= 1
+            continue
+        break
+    return max(cut, 1)
+
+
 def make_agent_node(bound_llm) -> Callable[[OpsState], dict]:
     async def agent_node(state: OpsState) -> dict:
-        response = await bound_llm.ainvoke(state["messages"])
+        # 摘要作为『第二条 system 消息』注入：位置稳定、不动原始 messages，利于前缀缓存
+        payload = list(state["messages"])
+        summary = state.get("summary") or ""
+        if summary and len(payload) > 1:
+            payload = [payload[0], SystemMessage(f"【既往对话摘要】\n{summary}")] + payload[1:]
+        response = await bound_llm.ainvoke(payload)
         if getattr(response, "tool_calls", None):
             names = ",".join(c["name"] for c in response.tool_calls)
             trace = f"agent → 决定调用[{names}]"
@@ -153,12 +200,16 @@ def _split_confirm(raw: str) ->tuple[str, list[str]]:
     
     report = "\n".join(lines).strip()
 
-    # 兜底：报告里出现了破坏性命令但 LLM 忘了申报，自动补进待确认清单
-    lowered = report.lower()
-    for kw in DANGEROUS:
-        if kw in lowered and not any(kw.strip() in c.lower() for c in confirm):
-            confirm.append(f"(兜底命中关键字 {kw.strip()}) 见报告「建议步骤」")
-            break
+    # 兜底：只在「需要你确认的操作」这一节里扫危险词。
+    # 全篇扫描会假阳性 —— 报告正文常出现解释性提及（如"符合 truncate 语义"），
+    # 明明已执行/已在正文说明，却被误报成"待确认"。
+    marker = "需要你确认的操作"
+    sec = report[report.find(marker):] if marker in report else ""
+    if sec and "无" not in sec[:20]:          # 该节明确写"无"就不再兜底
+        for kw in DANGEROUS:
+            if kw in sec.lower() and not any(kw.strip() in c.lower() for c in confirm):
+                confirm.append(f"(兜底命中关键字 {kw.strip()}) 见报告「需要你确认的操作」")
+                break
 
     return report, confirm
 
@@ -179,10 +230,98 @@ def make_report_node(plain_llm) -> Callable[[OpsState], dict]:
 
 
 # ============================================================
-# 三个路由决策点
+# compact 节点: 超阈值就把旧消息压成滚动摘要，并物理删除旧消息
+# 放在 agent 之前，每次进 agent 前泡一遍（不超阈值时是空操作，几乎零成本）
 # ============================================================
-def route_after_agent(state: OpsState) -> Literal["tools", "report"]:
-    return "tools" if getattr(state["messages"][-1], "tool_calls", None) else "report"
+SUMMARY_SYSTEM = (
+    "你是对话摘要器。把给定的历史对话压缩成要点，必须保留："
+    "① 已查到的关键数字与结论；② 涉及的文件路径、命令、参数；"
+    "③ 用户明确的偏好与约束；④ 尚未解决或待确认的事项。"
+    "禁止编造，禁止给建议，只输出摘要正文，控制在 300 字以内。"
+)
+
+def make_compact_node(plain_llm) -> Callable[[OpsState], dict]:
+    async def compact_node(state: OpsState) -> dict:
+        messages = state["messages"]
+        trigger = int(os.getenv("P2_SUMMARY_TRIGGER", SUMMARY_TRIGGER_TOKENS))
+        if _est_tokens(messages) < trigger:
+            return {}
+        
+        keep = int(os.getenv("P2_SUMMARY_KEEP", SUMMARY_KEEP_RECENT))   # 默认 8，可适当调小
+        cut = _safe_cut(messages, keep)
+        if cut <= 1:
+            return {}
+        
+        old = messages[1:cut]       # 跳过 index 0 的基础 system
+        prev = state.get("summary") or ""
+        transcript = "\n".join(
+            f"{type(m).__name__}: {str(getattr(m, 'content', ''))[:400]}" for m in old
+        )
+        prompt = f"已有摘要 （若有，请合并后重写）：\n{prev or ' (无) '}\n\n新增历史：\n{transcript}"
+        response = await plain_llm.ainvoke([SystemMessage(SUMMARY_SYSTEM), HumanMessage(prompt)])
+        summary = (response.content or "").strip()[:SUMMARY_MAX_CHARS]
+
+        removed = [RemoveMessage(id=m.id) for m in old if getattr(m, "id", None)]
+        return {
+            "summary": summary,
+            "messages": removed,
+            "compacted": (state.get("compacted") or 0) + len(removed),
+            "trace": [f"compact: {_est_tokens(messages)} tokens 触发 → 压缩 {len(removed)} 条，摘要 {len(summary)} 字"],
+        }
+
+    return compact_node
+
+
+
+# ============================================================
+# HITL：判断某个 tool_call 是否危险（只看 run_command 的命令参数）
+# ============================================================
+def is_dangerous_call(tc) -> bool:
+    if tc.get("name") != "run_command":
+        return False
+    cmd = str((tc.get("args") or {}).get("command", ""))
+    return any(pat in cmd for pat in DANGEROUS_CMD)
+
+# ============================================================
+# confirm 节点： 用 interrupt() 挂起，等人工裁决
+# 注意：resume 时本节点会从头再执行一遍，interrupt() 返回 resume 传入的值
+# ============================================================
+def make_confirm_node() -> Callable[[OpsState], dict]:
+    def confirm_node(state: OpsState) -> dict:
+        calls = state["messages"][-1].tool_calls or []
+        dangerous = [c for c in calls if is_dangerous_call(c)]
+        payload = {
+            "待确认命令": [(c.get("args") or {}).get("command") for c in dangerous],
+            "风险": "破坏性/修改性操作，批准后将真实执行且不可撤销。",
+        }
+        decision = interrupt(payload)       # ← 图在此挂起，进程可退出
+
+        if decision:
+            return {"approved" : True, "trace": ["confirm → 人工批准"]}
+
+        # 拒绝：必须为每个 tool_call 回填 ToolMessage，否则下一轮模型调用会因缺 tool 响应报错
+        reject = [
+            ToolMessage(
+                content="用户拒绝执行该命令。不要重试同样的操作，请在报告中说明未执行并给出只读替代方案。",
+                tool_call_id=c["id"],
+            )
+            for c in calls
+        ]
+        return {"messages": reject, "approved": False, "trace": ["confirm → 人工拒绝"]}
+
+    return confirm_node
+
+# ============================================================
+# 四个路由决策点
+# ============================================================
+def route_after_agent(state: OpsState) -> Literal["tools", "confirm", "report"]:
+    calls = getattr(state["messages"][-1], "tool_calls", None)
+    if not calls:
+        return "report"
+    return "confirm" if any(is_dangerous_call(c) for c in calls) else "tools"
+
+def route_after_confirm(state: OpsState) -> Literal["tools", "report"]:
+    return "tools" if state.get("approved") else "report"
 
 def route_after_tools(state: OpsState) -> Literal["agent", "reflect", "give_up"]:
     if last_tool_error(state) is None:

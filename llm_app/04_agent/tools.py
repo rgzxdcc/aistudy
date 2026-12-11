@@ -162,6 +162,36 @@ def search_runbook(query: str, top_k: int = 3) ->str:
         out.append(f"[{rel}#L{line_no}] {body}")
     return "\n\n".join(out)
 
+
+# ============================================================
+# 工具 4：命令执行（HITL 的出发点）
+# 设计：本函数「只负责执行」，危险命令的拦截与人工确认由 project2 的 gate + confirm 节点负责
+#       （拦截点唯一，避免双重防护互相打架；见 project2/nodes.py 的 is_dangerous_call）
+# ============================================================
+import shlex
+import subprocess
+
+# 危险模式表：唯一消费者是 project2 的 gate（路由判断），run_command 本身不做二次拦截，
+# 否则「人工批准后」的调用也会被自己挡住。若将来把这个 Server 暴露给其他 Host（无 gate），需在 MCP wrapper 层重新加一道拦截
+DANGEROUS_CMD = ("rm ", "truncate", "mv ", "kill", "restart", "systemctl", "chmod", "dd ",
+                 ">", ">>", "shutdown", "reboot", "sudo", "mkfs")
+
+def run_command(command: str, timeout: int = 15) -> str:
+    """执行一条本机命令（危险命令的确认由 project2 的 gate 负责，本函数只负责执行）"""
+    cmd = (command or "").strip()
+    if not cmd:
+        return "错误：命令为空"
+    try:
+        proc = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=timeout)
+    except Exception as e:
+        return f"错误：{type(e).__name__}: {e}"
+
+    body = (proc.stdout or "").strip()[:800]
+    if proc.stderr:
+        body += f"\n[stderr] {(proc.stderr or '').strip()[:300]}"
+    return f"退出码 {proc.returncode}\n{body or '(无输出)'}"
+
+
 # ============================================================
 # 注册表：一份给模型看（schema），一份给自己执行（callable）
 # ============================================================
@@ -226,10 +256,30 @@ TOOL_SCHEMAS = [
             },   
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_command",
+            "description":(
+                "执行一条本机命令并返回输出，用于查看实时状态（如 df -h、du -sh、ls -lh、 ps aux、 find、tail）。"
+                "注意：修改性/破坏性命令（rm、truncate、mv、kill、systemctl、重定向）会被上层拦截并请求用户确认，"
+                "因此你可以正常发起，不要自行回避。当需要真实命令输出而不是估算时调用。"
+            ),
+            "parameters":{
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "要执行的命令，单条，不含管道"},
+                    "timeout": {"type": "integer", "description": "超时秒数，默认 15"},
+                },
+                "required": ["command"],
+            },
+        },
+    },
 ]
 
 TOOL_REGISTRY = {
     "get_system_status": get_system_status,
     "estimate_autodl_cost": estimate_autodl_cost,
     "search_runbook": search_runbook,
+    "run_command": run_command,
 }

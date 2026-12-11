@@ -22,10 +22,13 @@ from mcp import Client, StdioServerParameters
 from .nodes import(
     build_system_prompt,
     make_agent_node,
+    make_compact_node,
+    make_confirm_node,
     make_give_up_node,
     make_reflect_node,
     make_report_node,
     route_after_agent,
+    route_after_confirm,
     route_after_reflect,
     route_after_tools,
 )
@@ -78,18 +81,25 @@ def mcp_params() -> StdioServerParameters:
 # ============================================================
 # 建图
 # ============================================================
-def build_graph(plain_llm, mcp_tools: list[StructuredTool]) -> "CompiledStateGraph":
+def build_graph(plain_llm, mcp_tools: list[StructuredTool], checkpointer=None) -> "CompiledStateGraph":
     bound = plain_llm.bind_tools(mcp_tools)
 
     builder = StateGraph(OpsState)
+    builder.add_node("compact", make_compact_node(plain_llm))
     builder.add_node("agent", make_agent_node(bound))
     builder.add_node("tools", ToolNode(mcp_tools))
+    builder.add_node("confirm", make_confirm_node())
     builder.add_node("reflect", make_reflect_node(bound))
     builder.add_node("give_up", make_give_up_node(plain_llm))
     builder.add_node("report", make_report_node(plain_llm))
 
-    builder.add_edge(START, "agent")
-    builder.add_conditional_edges("agent", route_after_agent, {"tools": "tools", "report": "report"})
+    # 每次进 agent 前先过 compact:超阈值则压缩旧消息，否则空操作
+    builder.add_edge(START, "compact")
+    builder.add_edge("compact", "agent")
+    builder.add_conditional_edges(
+        "agent", route_after_agent, 
+        {"tools": "tools", "confirm": "confirm", "report": "report"})
+    builder.add_conditional_edges("confirm", route_after_confirm, {"tools": "tools", "report": "report"})
     builder.add_conditional_edges(
         "tools", route_after_tools,
         {"agent": "agent", "reflect": "reflect", "give_up": "give_up"},
@@ -97,7 +107,8 @@ def build_graph(plain_llm, mcp_tools: list[StructuredTool]) -> "CompiledStateGra
     builder.add_conditional_edges("reflect", route_after_reflect, {"tools": "tools", "report": "report"})
     builder.add_edge("give_up", "report")
     builder.add_edge("report", END)
-    return builder.compile()
+    # checkpointer 是 interrupt 的前置条件：没有它 interrupt() 运行时报错
+    return builder.compile(checkpointer=checkpointer)
 
 
 def initial_state(question: str, sop: str) -> dict:
@@ -110,6 +121,9 @@ def initial_state(question: str, sop: str) -> dict:
         "trace": [],
         "report": "",
         "confirm_items": [],
+        "approved": False,
+        "summary": "",
+        "compacted": 0
     }
 
 def dump_mermaid() -> str:

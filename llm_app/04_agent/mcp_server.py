@@ -17,6 +17,7 @@ from tools import (
     TOOL_SCHEMAS,
     estimate_autodl_cost,
     get_system_status,
+    run_command,
     search_runbook,
 )
 
@@ -49,6 +50,10 @@ def search_runbook_tool(query: str, top_k: int = 3) -> str:
     """在本地笔记与项目文档中检索历史踩坑与方案说明"""
     return search_runbook(query, top_k)
 
+@mcp.tool(name="run_command", description=SPECS["run_command"]["description"])
+def run_command_tool(command: str, timeout: int = 15) -> str:
+    """执行本机命令；破坏性命令由 project2 的 gate 拦截并请求人工确认。"""
+    return run_command(command, timeout)
 
 # ============================================================
 # 一个 resource：这一类能力由「应用」读，不经过模型决策
