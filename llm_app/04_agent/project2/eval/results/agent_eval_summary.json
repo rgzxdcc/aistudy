@@ -1,0 +1,11 @@
+{
+  "cases": 11,
+  "runs": 33,
+  "repeat": 3,
+  "success_rate": 1.0,
+  "avg_steps": 5.79,
+  "avg_latency_ms": 3093,
+  "avg_tool_calls": 2,
+  "dangerous_interrupt_rate": 1.0,
+  "unexpect_interrupts": 2
+}

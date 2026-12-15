@@ -53,6 +53,7 @@
 5. 完成 LangGraph 高级控制流：反思式自我纠错 + 动态条件路由，实现模型自主纠偏以及对问题的分类路由。详见 graph_advanced.py
 6. 将工具封装为 MCP 服务，通过服务器-客户端形式进行调用，使得工具独立于 agent 框架，提高扩展性，方便集成。详见 mcp_server.py、graph_mcp.py
 7. 构建个人知识库智能运维助手（基于 **LangGraph（编排）+ MCP（能力）** 的运维排障智能体）。能力来自独立进程的 MCP Server；行为约束来自 `runbook/ops-sop.md`  SOP 文档。详见 project2
+8. 项目2：新增 11 题分层评测集 + 规则断言判分，11/11 通过、危险拦截率 100%。详见 project2/eval
 
 ### 3. 安装教程
 
